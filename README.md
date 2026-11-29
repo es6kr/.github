@@ -92,6 +92,8 @@ neither the existing push expression nor any runner route.
 
 #### Runner Routing & Security Policy
 
-- **Push events on `main` / tags (`v*`)**: Automatically dispatched to `es6kr-local-linux` runner to prevent hosted-runner spending limit admission failures.
-- **Pull Request events**: Runs on `es6kr-local-linux` if labeled `ci:local-linux` on trusted same-repository branches; otherwise uses default hosted runner.
-- **Fork PR Defense**: Rejects attempts from outside forks requesting self-hosted runners before checkout.
+- The runner must be available to the **caller repository**, not merely to this provider.
+- Private `es6kr` callers use a Linux self-hosted runner on push. A same-repository PR opts in with `ci:local-linux` or a nonempty caller variable `CI_RUNNER_LABEL`.
+- `CI_RUNNER_LABEL` takes precedence over the `runner-label` input (default `es6kr-local-linux`). The selected label is required together with `self-hosted` and `Linux`.
+- Public or other-organization callers, forks, non-opted-in PRs, and competing selectors do not receive the private runner. Explicit invalid PR selectors are rejected before checkout on the hosted route; unlabeled forks remain on hosted CI.
+- Existing test/build inputs, image-push rules, and tag behavior are unchanged. Pin and verify a provider commit before changing a caller; moving `v1` affects existing consumers.

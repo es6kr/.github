@@ -67,7 +67,16 @@ name: reusable-ci
 jobs:
   test:
     if: inputs.test-command != ''
-    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'ci:local-linux'))) && inputs.runner-label || 'ubuntu-latest' }}
+    runs-on: >-
+      ${{ github.repository_owner == 'es6kr' && github.event.repository.private == true &&
+          (github.event_name == 'push' ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+            (contains(github.event.pull_request.labels.*.name, 'ci:local-linux') || vars.CI_RUNNER_LABEL != '') &&
+            !contains(github.event.pull_request.labels.*.name, 'ci:dev36') &&
+            !contains(github.event.pull_request.labels.*.name, 'ci:dev-36') &&
+            !contains(github.event.pull_request.labels.*.name, 'ci:ai'))) &&
+          (vars.CI_RUNNER_LABEL || inputs.runner-label) &&
+          fromJSON(format('["self-hosted","Linux",{0}]', toJSON(vars.CI_RUNNER_LABEL || inputs.runner-label))) || fromJSON('["ubuntu-latest"]') }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     permissions:
       contents: read
@@ -78,10 +87,22 @@ jobs:
           HAS_CONFLICT: ${{ contains(github.event.pull_request.labels.*.name, 'ci:dev36') || contains(github.event.pull_request.labels.*.name, 'ci:dev-36') || contains(github.event.pull_request.labels.*.name, 'ci:ai') }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           BASE_REPO: ${{ github.repository }}
+          BASE_OWNER: ${{ github.repository_owner }}
+          BASE_PRIVATE: ${{ github.event.repository.private }}
+          EVENT_NAME: ${{ github.event_name }}
+          CONFIGURED_RUNNER_LABEL: ${{ vars.CI_RUNNER_LABEL }}
         run: |
-          if [ "$HAS_CI_LOCAL_LINUX" = "true" ]; then
-            if [ "$HEAD_REPO" != "$BASE_REPO" ] || [ "$HAS_CONFLICT" = "true" ]; then
-              echo "Invalid self-hosted route: trusted same-repository PR and exclusive selector required." >&2
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if [ "$HAS_CI_LOCAL_LINUX" = "true" ] &&
+               { [ "$HEAD_REPO" != "$BASE_REPO" ] || [ "$BASE_OWNER" != "es6kr" ] || [ "$BASE_PRIVATE" != "true" ]; }; then
+              echo "Invalid self-hosted route: expected a same-repository PR in a private es6kr repository." >&2
+              exit 1
+            fi
+            if [ "$HAS_CONFLICT" = "true" ] &&
+               { [ "$HAS_CI_LOCAL_LINUX" = "true" ] ||
+                 { [ "$HEAD_REPO" = "$BASE_REPO" ] && [ "$BASE_OWNER" = "es6kr" ] &&
+                   [ "$BASE_PRIVATE" = "true" ] && [ -n "$CONFIGURED_RUNNER_LABEL" ]; }; }; then
+              echo "Invalid self-hosted route: competing CI selectors." >&2
               exit 1
             fi
           fi
@@ -106,7 +127,16 @@ jobs:
   build-and-push:
     needs: [test]
     if: always() && (needs.test.result == 'success' || inputs.test-command == '')
-    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'ci:local-linux'))) && inputs.runner-label || 'ubuntu-latest' }}
+    runs-on: >-
+      ${{ github.repository_owner == 'es6kr' && github.event.repository.private == true &&
+          (github.event_name == 'push' ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+            (contains(github.event.pull_request.labels.*.name, 'ci:local-linux') || vars.CI_RUNNER_LABEL != '') &&
+            !contains(github.event.pull_request.labels.*.name, 'ci:dev36') &&
+            !contains(github.event.pull_request.labels.*.name, 'ci:dev-36') &&
+            !contains(github.event.pull_request.labels.*.name, 'ci:ai'))) &&
+          (vars.CI_RUNNER_LABEL || inputs.runner-label) &&
+          fromJSON(format('["self-hosted","Linux",{0}]', toJSON(vars.CI_RUNNER_LABEL || inputs.runner-label))) || fromJSON('["ubuntu-latest"]') }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     permissions:
       contents: read
@@ -121,10 +151,22 @@ jobs:
           HAS_CONFLICT: ${{ contains(github.event.pull_request.labels.*.name, 'ci:dev36') || contains(github.event.pull_request.labels.*.name, 'ci:dev-36') || contains(github.event.pull_request.labels.*.name, 'ci:ai') }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           BASE_REPO: ${{ github.repository }}
+          BASE_OWNER: ${{ github.repository_owner }}
+          BASE_PRIVATE: ${{ github.event.repository.private }}
+          EVENT_NAME: ${{ github.event_name }}
+          CONFIGURED_RUNNER_LABEL: ${{ vars.CI_RUNNER_LABEL }}
         run: |
-          if [ "$HAS_CI_LOCAL_LINUX" = "true" ]; then
-            if [ "$HEAD_REPO" != "$BASE_REPO" ] || [ "$HAS_CONFLICT" = "true" ]; then
-              echo "Invalid self-hosted route: trusted same-repository PR and exclusive selector required." >&2
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if [ "$HAS_CI_LOCAL_LINUX" = "true" ] &&
+               { [ "$HEAD_REPO" != "$BASE_REPO" ] || [ "$BASE_OWNER" != "es6kr" ] || [ "$BASE_PRIVATE" != "true" ]; }; then
+              echo "Invalid self-hosted route: expected a same-repository PR in a private es6kr repository." >&2
+              exit 1
+            fi
+            if [ "$HAS_CONFLICT" = "true" ] &&
+               { [ "$HAS_CI_LOCAL_LINUX" = "true" ] ||
+                 { [ "$HEAD_REPO" = "$BASE_REPO" ] && [ "$BASE_OWNER" = "es6kr" ] &&
+                   [ "$BASE_PRIVATE" = "true" ] && [ -n "$CONFIGURED_RUNNER_LABEL" ]; }; }; then
+              echo "Invalid self-hosted route: competing CI selectors." >&2
               exit 1
             fi
           fi
