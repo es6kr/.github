@@ -53,3 +53,26 @@ def test_runner_routing_expression(workflow_yaml):
         assert "github.event_name == 'push'" in runs_on
         assert "inputs.runner-label" in runs_on
         assert "es6kr-local-linux" in str(workflow_yaml["on"]["workflow_call"]["inputs"]["runner-label"])
+
+
+
+def test_shared_route_requires_private_consumer_and_trusted_pr(workflow_yaml):
+    jobs = workflow_yaml["jobs"]
+    route = " ".join(jobs["test"]["runs-on"].split())
+    assert route == " ".join(jobs["build-and-push"]["runs-on"].split())
+    assert "github.repository_owner == 'es6kr'" in route
+    assert "github.event.repository.private == true" in route
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in route
+    assert "vars.CI_RUNNER_LABEL || inputs.runner-label" in route
+    assert "self-hosted" in route
+    assert "'ubuntu-latest'" in route
+
+
+def test_competing_selectors_do_not_reach_private_runner(workflow_yaml):
+    for job in workflow_yaml["jobs"].values():
+        route = job["runs-on"]
+        step = job["steps"][0]
+        for label in ("ci:dev36", "ci:dev-36", "ci:ai"):
+            assert "!contains(github.event.pull_request.labels.*.name, '" + label + "')" in route
+        assert step["env"]["CONFIGURED_RUNNER_LABEL"] == "${{ vars.CI_RUNNER_LABEL }}"
+        assert '[ -n "$CONFIGURED_RUNNER_LABEL" ]' in step["run"]
