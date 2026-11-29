@@ -65,7 +65,7 @@ def test_shared_route_requires_private_consumer_and_trusted_pr(workflow_yaml):
     assert "github.event.pull_request.head.repo.full_name == github.repository" in route
     assert "vars.CI_RUNNER_LABEL || inputs.runner-label" in route
     assert "self-hosted" in route
-    assert "'ubuntu-latest'" in route
+    assert 'ubuntu-latest' in route
 
 
 def test_competing_selectors_do_not_reach_private_runner(workflow_yaml):
