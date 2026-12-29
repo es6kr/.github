@@ -53,12 +53,16 @@ def test_jobs_contain_security_pre_check_step(workflow_yaml):
 
 
 def test_runner_routing_expression(workflow_yaml):
-    for job_name in ["test", "build-and-push"]:
-        job = workflow_yaml["jobs"][job_name]
-        runs_on = job.get("runs-on", "")
-        assert "github.event_name == 'push'" in runs_on
-        assert "inputs.runner-label" in runs_on
-        assert "es6kr-local-linux" in str(workflow_yaml["on"]["workflow_call"]["inputs"]["runner-label"])
+    runs_on = workflow_yaml["jobs"]["test"].get("runs-on", "")
+    assert "github.event_name == 'push'" in runs_on
+    assert "inputs.runner-label" in runs_on
+    assert "es6kr-local-linux" in str(workflow_yaml["on"]["workflow_call"]["inputs"]["runner-label"])
+
+
+def test_build_and_push_always_runs_on_hosted_runner(workflow_yaml):
+    # The private self-hosted runner has no Docker socket or CLI (and may be a different architecture),
+    # so Buildx and registry pushes must never be routed to it.
+    assert workflow_yaml["jobs"]["build-and-push"].get("runs-on") == "ubuntu-latest"
 
 
 # Source contracts only; these do not attest actual Buildx or registry execution.
@@ -281,7 +285,6 @@ def test_oci_csv_writer_quotes_fields_and_refuses_output_injection(
 def test_shared_route_requires_private_consumer_and_trusted_pr(workflow_yaml):
     jobs = workflow_yaml["jobs"]
     route = " ".join(jobs["test"]["runs-on"].split())
-    assert route == " ".join(jobs["build-and-push"]["runs-on"].split())
     assert "github.repository_owner == 'es6kr'" in route
     assert "github.event.repository.private == true" in route
     assert "github.event.pull_request.head.repo.full_name == github.repository" in route
@@ -291,10 +294,11 @@ def test_shared_route_requires_private_consumer_and_trusted_pr(workflow_yaml):
 
 
 def test_competing_selectors_do_not_reach_private_runner(workflow_yaml):
+    route = workflow_yaml["jobs"]["test"]["runs-on"]
+    for label in ("ci:dev36", "ci:dev-36", "ci:ai"):
+        assert "!contains(github.event.pull_request.labels.*.name, '" + label + "')" in route
+    # Both jobs keep rejecting an explicit invalid selector before checkout.
     for job in workflow_yaml["jobs"].values():
-        route = job["runs-on"]
         step = job["steps"][0]
-        for label in ("ci:dev36", "ci:dev-36", "ci:ai"):
-            assert "!contains(github.event.pull_request.labels.*.name, '" + label + "')" in route
         assert step["env"]["CONFIGURED_RUNNER_LABEL"] == "${{ vars.CI_RUNNER_LABEL }}"
         assert '[ -n "$CONFIGURED_RUNNER_LABEL" ]' in step["run"]
