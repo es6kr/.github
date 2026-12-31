@@ -122,21 +122,17 @@ jobs:
           node-version: 22
 
       - name: Run test command
+        # The self-hosted runner container mounts /tmp without exec; runner.temp is writable and
+        # executable. The runner context is unavailable in jobs.<job_id>.env, so set it on the step.
+        env:
+          TMPDIR: ${{ runner.temp }}
         run: ${{ inputs.test-command }}
 
   build-and-push:
     needs: [test]
     if: always() && (needs.test.result == 'success' || inputs.test-command == '')
-    runs-on: >-
-      ${{ github.repository_owner == 'es6kr' && github.event.repository.private == true &&
-          (github.event_name == 'push' ||
-           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-            (contains(github.event.pull_request.labels.*.name, 'ci:local-linux') || vars.CI_RUNNER_LABEL != '') &&
-            !contains(github.event.pull_request.labels.*.name, 'ci:dev36') &&
-            !contains(github.event.pull_request.labels.*.name, 'ci:dev-36') &&
-            !contains(github.event.pull_request.labels.*.name, 'ci:ai'))) &&
-          (vars.CI_RUNNER_LABEL || inputs.runner-label) &&
-          fromJSON(format('["self-hosted","Linux",{0}]', toJSON(vars.CI_RUNNER_LABEL || inputs.runner-label))) || fromJSON('["ubuntu-latest"]') }}
+    # Buildx and registry pushes need Docker, which the private self-hosted runner does not provide.
+    runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout-minutes }}
     permissions:
       contents: read
