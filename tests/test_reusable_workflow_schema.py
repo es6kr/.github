@@ -70,15 +70,19 @@ def test_test_command_runs_with_executable_runner_temp(workflow_yaml):
     assert step.get("env", {}).get("TMPDIR") == "${{ runner.temp }}"
 
 
-def test_build_and_push_stays_hosted_unless_the_caller_opts_in(workflow_yaml):
-    # The default private runner has no builder, so its label must never route image builds.
+def test_build_and_push_defaults_to_the_same_runner_route_as_the_test_job(workflow_yaml):
+    # Image builds must not silently move to a paid GitHub-hosted runner. Without an explicit
+    # image-build-runner-label, build-and-push follows the test job's runner selection
+    # (CI_RUNNER_LABEL, then runner-label); the hosted runner stays the fallback for callers
+    # that are not admitted to the private runner.
     option = workflow_yaml["on"]["workflow_call"]["inputs"]["image-build-runner-label"]
     assert option["type"] == "string" and option["required"] is False and option["default"] == ""
     route = " ".join(workflow_yaml["jobs"]["build-and-push"]["runs-on"].split())
-    assert route.startswith("${{ inputs.image-build-runner-label != '' &&")
+    label = "inputs.image-build-runner-label || vars.CI_RUNNER_LABEL || inputs.runner-label"
+    assert "(" + label + ") &&" in route
+    assert "toJSON(" + label + ")" in route
     assert route.endswith("|| 'ubuntu-latest' }}")
-    assert "inputs.runner-label" not in route
-    assert "vars.CI_RUNNER_LABEL ||" not in route
+    assert not route.startswith("${{ inputs.image-build-runner-label != '' &&")
 
 
 def test_image_build_runner_has_the_same_admission_rules_as_the_test_runner(workflow_yaml):
