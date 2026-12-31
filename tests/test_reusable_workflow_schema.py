@@ -59,6 +59,17 @@ def test_runner_routing_expression(workflow_yaml):
     assert "es6kr-local-linux" in str(workflow_yaml["on"]["workflow_call"]["inputs"]["runner-label"])
 
 
+def test_test_command_runs_with_executable_runner_temp(workflow_yaml):
+    # The self-hosted runner container mounts /tmp without exec, so test suites that write and run
+    # helper scripts there fail with exit 126. runner.temp is writable and executable.
+    # The runner context is not available in jobs.<job_id>.env (GitHub context availability table),
+    # so the value must be set on the step that runs the caller's test command.
+    job = workflow_yaml["jobs"]["test"]
+    assert "runner" not in str(job.get("env", {}))
+    step = next(s for s in job["steps"] if s.get("name") == "Run test command")
+    assert step.get("env", {}).get("TMPDIR") == "${{ runner.temp }}"
+
+
 def test_build_and_push_always_runs_on_hosted_runner(workflow_yaml):
     # The private self-hosted runner has no Docker socket or CLI (and may be a different architecture),
     # so Buildx and registry pushes must never be routed to it.

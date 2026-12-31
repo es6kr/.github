@@ -122,6 +122,10 @@ jobs:
           node-version: 22
 
       - name: Run test command
+        # The self-hosted runner container mounts /tmp without exec; runner.temp is writable and
+        # executable. The runner context is unavailable in jobs.<job_id>.env, so set it on the step.
+        env:
+          TMPDIR: ${{ runner.temp }}
         run: ${{ inputs.test-command }}
 
   build-and-push:
