@@ -70,10 +70,33 @@ def test_test_command_runs_with_executable_runner_temp(workflow_yaml):
     assert step.get("env", {}).get("TMPDIR") == "${{ runner.temp }}"
 
 
-def test_build_and_push_always_runs_on_hosted_runner(workflow_yaml):
-    # The private self-hosted runner has no Docker socket or CLI (and may be a different architecture),
-    # so Buildx and registry pushes must never be routed to it.
-    assert workflow_yaml["jobs"]["build-and-push"].get("runs-on") == "ubuntu-latest"
+def test_build_and_push_stays_hosted_unless_the_caller_opts_in(workflow_yaml):
+    # The default private runner has no builder, so its label must never route image builds.
+    option = workflow_yaml["on"]["workflow_call"]["inputs"]["image-build-runner-label"]
+    assert option["type"] == "string" and option["required"] is False and option["default"] == ""
+    route = " ".join(workflow_yaml["jobs"]["build-and-push"]["runs-on"].split())
+    assert route.startswith("${{ inputs.image-build-runner-label != '' &&")
+    assert route.endswith("|| 'ubuntu-latest' }}")
+    assert "inputs.runner-label" not in route
+    assert "vars.CI_RUNNER_LABEL ||" not in route
+
+
+def test_image_build_runner_has_the_same_admission_rules_as_the_test_runner(workflow_yaml):
+    jobs = workflow_yaml["jobs"]
+    test_route = " ".join(jobs["test"]["runs-on"].split())
+    build_route = " ".join(jobs["build-and-push"]["runs-on"].split())
+    admission = test_route[test_route.index("github.repository_owner"):test_route.index("(vars.CI_RUNNER_LABEL ||")]
+    assert "'ci:ai'" in admission
+    assert admission in build_route
+
+
+def test_self_hosted_build_uses_remote_buildkit_only(workflow_yaml):
+    steps = workflow_yaml["jobs"]["build-and-push"]["steps"]
+    builders = [s for s in steps if s.get("uses") == "docker/setup-buildx-action@v3"]
+    assert [(s["if"], s["with"]) for s in builders] == [
+        ("runner.environment != 'self-hosted'", {"driver": "docker-container"}),
+        ("runner.environment == 'self-hosted'", {"driver": "remote", "endpoint": "tcp://buildkitd:1234"}),
+    ]
 
 
 # Source contracts only; these do not attest actual Buildx or registry execution.
