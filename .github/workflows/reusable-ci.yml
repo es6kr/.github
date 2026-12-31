@@ -136,18 +136,20 @@ jobs:
   build-and-push:
     needs: [test]
     if: always() && (needs.test.result == 'success' || inputs.test-command == '')
-    # Buildx needs a builder, which the default private runner does not provide. A caller opts in to a
-    # dedicated image-build runner by label; the admission rules are the same as for the test job.
+    # Image builds follow the same runner selection and admission rules as the test job, so they do not
+    # silently move to a paid GitHub-hosted runner. image-build-runner-label, when set, takes precedence
+    # for this job (a runner that offers BuildKit); callers not admitted to the private runner fall back
+    # to ubuntu-latest.
     runs-on: >-
-      ${{ inputs.image-build-runner-label != '' &&
-          github.repository_owner == 'es6kr' && github.event.repository.private == true &&
+      ${{ github.repository_owner == 'es6kr' && github.event.repository.private == true &&
           (github.event_name == 'push' ||
            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
             (contains(github.event.pull_request.labels.*.name, 'ci:local-linux') || vars.CI_RUNNER_LABEL != '') &&
             !contains(github.event.pull_request.labels.*.name, 'ci:dev36') &&
             !contains(github.event.pull_request.labels.*.name, 'ci:dev-36') &&
             !contains(github.event.pull_request.labels.*.name, 'ci:ai'))) &&
-          fromJSON(format('["self-hosted","Linux",{0}]', toJSON(inputs.image-build-runner-label))) || 'ubuntu-latest' }}
+          (inputs.image-build-runner-label || vars.CI_RUNNER_LABEL || inputs.runner-label) &&
+          fromJSON(format('["self-hosted","Linux",{0}]', toJSON(inputs.image-build-runner-label || vars.CI_RUNNER_LABEL || inputs.runner-label))) || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     permissions:
       contents: read
