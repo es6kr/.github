@@ -48,6 +48,7 @@ jobs:
 | `oci-artifact-name` | string | false | `""` | Opt-in PR-only OCI archive prefix; empty preserves existing exports |
 | `push-image` | boolean | false | `false` | Force push image (defaults to push on main/tags) |
 | `runner-label` | string | false | `"es6kr-local-linux"` | Target self-hosted runner label |
+| `image-build-runner-label` | string | false | `""` | Opt-in self-hosted runner label for `build-and-push`; empty keeps the hosted runner |
 | `timeout-minutes` | number | false | `15` | Timeout in minutes |
 
 #### Build identifiers
@@ -95,6 +96,7 @@ neither the existing push expression nor any runner route.
 - The runner must be available to the **caller repository**, not merely to this provider.
 - Private `es6kr` callers use a Linux self-hosted runner on push. A same-repository PR opts in with `ci:local-linux` or a nonempty caller variable `CI_RUNNER_LABEL`.
 - `CI_RUNNER_LABEL` takes precedence over the `runner-label` input (default `es6kr-local-linux`). The selected label is required together with `self-hosted` and `Linux`.
-- The `build-and-push` job always runs on `ubuntu-latest`: Buildx and registry pushes need Docker, which the private self-hosted runner does not provide. Only the `test` job follows the routing above.
+- The `build-and-push` job runs on `ubuntu-latest` unless the caller sets `image-build-runner-label`. `runner-label` and `CI_RUNNER_LABEL` never select its runner, because the default private runner has no builder.
+- With `image-build-runner-label` set, `build-and-push` uses that runner under the same admission rules as `test`; every other event falls back to `ubuntu-latest`. The runner must offer BuildKit at `tcp://buildkitd:1234` and needs no Docker socket.
 - Public or other-organization callers, forks, non-opted-in PRs, and competing selectors do not receive the private runner. Explicit invalid PR selectors are rejected before checkout on the hosted route; unlabeled forks remain on hosted CI.
 - Existing test/build inputs, image-push rules, and tag behavior are unchanged. Pin and verify a provider commit before changing a caller; moving `v1` affects existing consumers.
